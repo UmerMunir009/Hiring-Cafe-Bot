@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+jobs.db
+profiles.db
+output/resumes/*.pdf
+.git/
+.python-version
+*.log
+node_modules/

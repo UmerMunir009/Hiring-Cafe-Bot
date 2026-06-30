@@ -1,0 +1,35 @@
+# --- Python Caches & Environments ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env/
+venv/
+.venv/
+env/
+
+# --- Environment Variables / Secrets ---
+.env
+
+# --- Databases ---
+# Keeps your local testing data out of production source control
+*.db
+*.sqlite3
+
+# --- Project Specific Outputs ---
+# Excludes the dynamically generated resumes while keeping the folder structure if needed
+output/resumes/*
+!output/resumes/.gitkeep
+
+# --- IDEs and Editors ---
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# --- OS Generated Files ---
+.DS_Store
+Thumbs.db

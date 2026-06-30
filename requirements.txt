@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+websockets
+playwright
+reportlab
+python-dotenv
+requests
+langchain-openai
+litellm
+browser-use==0.13.1

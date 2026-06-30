@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HiringCafe Bot Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #101216; --surface: #171a21; --surface-2: #1e232c; --card: #202733;
+    --border: #323a49; --border-soft: rgba(148,163,184,0.18);
+    --blue: #5b8cff; --cyan: #2dd4bf; --green: #22c55e;
+    --red: #f05252; --yellow: #f59e0b; --text: #edf2f7;
+    --muted: #9aa6b7; --muted-2: #6f7b8d; --radius: 8px;
+    --shadow: 0 18px 45px rgba(0,0,0,0.28);
+  }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    min-height: 100vh;
+  }
+
+  /* Layout */
+  .layout { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+  .sidebar {
+    background: #151922; border-right: 1px solid var(--border); padding: 22px 0;
+    position: sticky; top: 0; height: 100vh; box-shadow: 8px 0 30px rgba(0,0,0,0.18);
+  }
+  .main { padding: 30px; overflow-y: auto; max-width: 1500px; width: 100%; }
+
+  /* Sidebar */
+  .logo { padding: 0 20px 18px; border-bottom: 1px solid var(--border-soft); }
+  .logo h1 { font-size: 16px; font-weight: 800; color: var(--text); letter-spacing: 0; }
+  .logo p { font-size: 11px; color: var(--muted); margin-top: 5px; }
+  nav { padding: 18px 12px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px;
+    cursor: pointer; font-size: 13px; color: var(--muted); margin-bottom: 4px; transition: all 0.15s; }
+  .nav-item:hover { background: var(--surface-2); color: var(--text); }
+  .nav-item.active { background: rgba(91,140,255,0.16); color: var(--text); font-weight: 700; box-shadow: inset 3px 0 0 var(--blue); }
+  .nav-item .icon { font-size: 16px; width: 20px; text-align: center; }
+
+  /* Bot control */
+  .bot-control {
+    padding: 16px 20px 20px; border-top: 1px solid var(--border-soft); margin-top: auto;
+    position: absolute; bottom: 0; width: 250px; background: rgba(21,25,34,0.96);
+  }
+  .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); display: inline-block; margin-right: 7px; box-shadow: 0 0 0 4px rgba(240,82,82,0.12); }
+  .status-dot.running { background: var(--green); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .status-text { font-size: 12px; font-weight: 600; }
+
+  /* Buttons */
+  .btn { padding: 9px 16px; border-radius: 8px; border: none; font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: transform 0.12s, background 0.15s, border 0.15s, color 0.15s; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn:hover { transform: translateY(-1px); }
+  .btn-primary { background: var(--blue); color: white; }
+  .btn-primary:hover { background: #3d6ef0; }
+  .btn-success { background: var(--green); color: white; }
+  .btn-success:hover { background: #16a34a; }
+  .btn-danger  { background: var(--red); color: white; }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-ghost   { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--blue); color: var(--blue); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Cards */
+  .card { background: var(--card); border: 1px solid var(--border-soft); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+  .card-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 10px; }
+
+  /* Stats row */
+  .stats-row { display: grid; grid-template-columns: repeat(4, minmax(160px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border-soft); border-radius: var(--radius);
+    padding: 18px; text-align: left; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+  .stat-card::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--blue); opacity: 0.9; }
+  .stat-num { font-size: 30px; font-weight: 850; color: var(--blue); line-height: 1; }
+  .stat-label { font-size: 11px; color: var(--muted); margin-top: 8px; text-transform: uppercase; font-weight: 700; }
+
+  /* Page titles */
+  .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+  .page-title { font-size: 24px; font-weight: 850; letter-spacing: 0; }
+
+  /* Tabs */
+  .tabs { display: none; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Log panel */
+  .log-panel { background: #0b0e13; border: 1px solid var(--border-soft); border-radius: var(--radius);
+    height: 340px; overflow-y: auto; padding: 14px; font-family: 'Monaco', 'Menlo', monospace; font-size: 12px; }
+  .log-entry { padding: 2px 0; line-height: 1.6; }
+  .log-entry .time { color: var(--muted); margin-right: 8px; }
+  .log-entry.info .msg { color: #94a3b8; }
+  .log-entry.success .msg { color: var(--green); }
+  .log-entry.error .msg { color: var(--red); }
+  .log-entry.warn .msg { color: var(--yellow); }
+
+  /* Applications table */
+  .table-wrap { overflow-x: auto; border-radius: var(--radius); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border); background: rgba(15,17,23,0.35); }
+  td { padding: 13px 14px; border-bottom: 1px solid rgba(148,163,184,0.1); vertical-align: middle; }
+  tr:hover td { background: rgba(91,140,255,0.06); }
+  .badge { display: inline-flex; align-items:center; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; white-space: nowrap; }
+  .badge-applied  { background: rgba(34,197,94,0.15);  color: var(--green); }
+  .badge-failed   { background: rgba(239,68,68,0.15);  color: var(--red); }
+  .badge-skipped  { background: rgba(245,158,11,0.15); color: var(--yellow); }
+  .badge-pending  { background: rgba(148,163,184,0.15); color: var(--muted); }
+
+  /* Settings form */
+  .form-group { margin-bottom: 18px; }
+  .form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--muted);
+    margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .form-group input, .form-group textarea, .form-group select, .control-select {
+    width: 100%; padding: 10px 14px; background: #151a22; border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text); font-size: 13px; outline: none; transition: border 0.15s;
+  }
+  .form-group input:focus, .form-group textarea:focus, .form-group select:focus, .control-select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(91,140,255,0.16); }
+  .form-group textarea { resize: vertical; min-height: 100px; font-family: 'Monaco', monospace; font-size: 11px; }
+  .form-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .profile-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .profile-toolbar .control-select { width: min(280px, 100%); }
+  .bot-profile { margin-bottom: 10px; }
+  .bot-profile label { display:block; font-size:10px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:5px; }
+  .bot-profile select { padding:8px 10px; font-size:12px; }
+  .experience-card { border: 1px solid var(--border-soft); border-radius: 8px; padding: 14px; margin-bottom: 14px; background: rgba(15,17,23,0.35); }
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--green); color: white;
+    padding: 12px 20px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 999; opacity: 0; transition: opacity 0.3s; }
+  .toast.show { opacity: 1; }
+
+  .link-btn { color: var(--blue); background: none; border: none; cursor: pointer; font-size: 12px;
+    text-decoration: underline; padding: 0; }
+  .company-cell { font-weight: 600; }
+  .title-cell { color: var(--text); }
+  .salary-cell { color: var(--green); font-size: 12px; }
+  .empty-state { text-align: center; padding: 60px; color: var(--muted); }
+  .empty-state .icon { font-size: 40px; margin-bottom: 12px; }
+  .divider { height: 1px; background: var(--border); margin: 20px 0; }
+  .section-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 14px; }
+  .content-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.75fr); gap: 20px; }
+  .panel-stack { display: grid; gap: 20px; }
+  .profile-shell { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { position: relative; height: auto; }
+    .bot-control { position: relative; width: auto; }
+    .main { padding: 20px; }
+    .stats-row, .grid-2, .grid-3, .content-grid { grid-template-columns: 1fr; }
+    .page-header { align-items: flex-start; flex-direction: column; gap: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">
+      <h1>🤖 HiringCafe Bot</h1>
+      <p id="logoSubtitle">Profile-ready automation</p>
+    </div>
+    <nav>
+      <div class="nav-item active" onclick="showPage('dashboard')">
+        <span class="icon">📊</span> Dashboard
+      </div>
+      <div class="nav-item" onclick="showPage('applications')">
+        <span class="icon">📋</span> Applications
+      </div>
+      <div class="nav-item" onclick="showPage('profiles')">
+        <span class="icon">👤</span> Profiles
+      </div>
+      <div class="nav-item" onclick="showPage('logs')">
+        <span class="icon">📟</span> Live Logs
+      </div>
+      <div class="nav-item" onclick="showPage('settings')">
+        <span class="icon">⚙️</span> Settings
+      </div>
+    </nav>
+    <div class="bot-control">
+      <div class="bot-profile">
+        <label>Run As</label>
+        <select class="control-select" id="runProfileSelect"></select>
+      </div>
+      <div style="display:flex;align-items:center;margin-bottom:10px;">
+        <span class="status-dot" id="statusDot"></span>
+        <span class="status-text" id="statusText">Stopped</span>
+      </div>
+      <button class="btn btn-success" id="startBtn" onclick="startBot()" style="width:100%;margin-bottom:6px;">▶ Start Bot</button>
+      <button class="btn btn-danger"  id="stopBtn"  onclick="stopBot()"  style="width:100%;" disabled>⏹ Stop Bot</button>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Dashboard Page -->
+    <div id="page-dashboard" class="tab-content active">
+      <div class="page-header">
+        <h2 class="page-title">Dashboard</h2>
+        <div class="profile-toolbar">
+          <select class="control-select" id="dashboardProfileFilter" onchange="refreshDashboard()"></select>
+          <button class="btn btn-ghost" onclick="refreshDashboard()">🔄 Refresh</button>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-num" id="stat-total">0</div>
+          <div class="stat-label">Total Processed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" style="color:var(--green)" id="stat-applied">0</div>
+          <div class="stat-label">Applied</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" style="color:var(--yellow)" id="stat-skipped">0</div>
+          <div class="stat-label">Skipped (Login)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" style="color:var(--red)" id="stat-failed">0</div>
+          <div class="stat-label">Failed</div>
+        </div>
+      </div>
+
+      <div class="content-grid">
+        <div class="card">
+          <div class="card-title">Recent Applications</div>
+          <div id="recentApps"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Live Activity</div>
+          <div class="log-panel" id="dashLog"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Applications Page -->
+    <div id="page-applications" class="tab-content">
+      <div class="page-header">
+        <h2 class="page-title">Applications</h2>
+        <div class="profile-toolbar">
+          <select class="control-select" id="applicationsProfileFilter" onchange="loadApplications()"></select>
+          <button class="btn btn-ghost" onclick="loadApplications()">🔄 Refresh</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Job Title</th>
+                <th>Profile</th>
+                <th>Company</th>
+                <th>Salary</th>
+                <th>Status</th>
+                <th>Applied</th>
+                <th>CV</th>
+                <th>Job Link</th>
+              </tr>
+            </thead>
+            <tbody id="appsTableBody"></tbody>
+          </table>
+          <div id="appsEmpty" class="empty-state" style="display:none;">
+            <div class="icon">📭</div>
+            <div>No applications yet. Start the bot to begin applying.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Profiles Page -->
+    <div id="page-profiles" class="tab-content">
+      <div class="page-header">
+        <h2 class="page-title">Profiles</h2>
+        <div class="profile-toolbar">
+          <select class="control-select" id="profileEditorSelect" onchange="selectProfileForEdit()"></select>
+          <button class="btn btn-ghost" onclick="newProfile()">＋ New</button>
+          <button class="btn btn-danger" onclick="deleteCurrentProfile()">🗑 Delete</button>
+        </div>
+      </div>
+
+      <div class="profile-shell">
+        <div class="card" style="margin-bottom:20px;">
+          <div class="section-label">Basic Info</div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Profile Label</label>
+              <input id="profileLabel" placeholder="Software Profile">
+            </div>
+            <div class="form-group">
+              <label>Full Name</label>
+              <input id="profileFullName">
+            </div>
+            <div class="form-group">
+              <label>Email</label>
+              <input id="profileEmail" type="email">
+            </div>
+            <div class="form-group">
+              <label>Phone</label>
+              <input id="profilePhone">
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label>City</label>
+              <input id="profileCity">
+            </div>
+            <div class="form-group">
+              <label>State</label>
+              <input id="profileState">
+            </div>
+            <div class="form-group">
+              <label>Country</label>
+              <input id="profileCountry">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Address</label>
+            <input id="profileAddress">
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:20px;">
+          <div class="section-label">Past Experience</div>
+          <div id="experienceFields"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:20px;">
+          <div class="section-label">Education</div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>University</label>
+              <input id="eduUniversity">
+            </div>
+            <div class="form-group">
+              <label>Degree</label>
+              <input id="eduDegree">
+            </div>
+            <div class="form-group">
+              <label>Graduation</label>
+              <input id="eduGraduation">
+            </div>
+            <div class="form-group">
+              <label>Location</label>
+              <input id="eduLocation">
+            </div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" onclick="saveCurrentProfile()" style="width:100%;padding:13px;">
+          💾 Save Profile
+        </button>
+      </div>
+    </div>
+
+    <!-- Live Logs Page -->
+    <div id="page-logs" class="tab-content">
+      <div class="page-header">
+        <h2 class="page-title">Live Logs</h2>
+        <button class="btn btn-ghost" onclick="clearLogs()">🗑 Clear</button>
+      </div>
+      <div class="card" style="padding:0;">
+        <div class="log-panel" id="fullLog" style="height:70vh;border-radius:var(--radius);"></div>
+      </div>
+    </div>
+
+    <!-- Settings Page -->
+    <div id="page-settings" class="tab-content">
+      <div class="page-header">
+        <h2 class="page-title">Settings</h2>
+      </div>
+      <div style="max-width:700px;">
+        <div class="card" style="margin-bottom:20px;">
+          <div class="section-label">API Configuration</div>
+          <div class="form-group">
+            <label>Grok API Key</label>
+            <input type="password" id="grokApiKey" placeholder="xai-...">
+            <div class="form-hint">Get your key from console.x.ai → API Keys</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:20px;">
+          <div class="section-label">HiringCafe Filter URL</div>
+          <div class="form-group">
+            <label>Search URL (with all filters applied)</label>
+            <textarea id="hiringcafeUrl" rows="5"></textarea>
+            <div class="form-hint">
+              Paste the full HiringCafe URL with all your filters (location, remote, salary, YOE, simple forms, etc.)
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:20px;">
+          <div class="section-label">Bot Timing</div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Delay Between Jobs (seconds)</label>
+              <input type="number" id="delayBetweenJobs" value="30" min="5" max="300">
+              <div class="form-hint">Wait time between applying to each job</div>
+            </div>
+            <div class="form-group">
+              <label>Scan Interval (seconds)</label>
+              <input type="number" id="checkInterval" value="900" min="300" max="7200">
+              <div class="form-hint">How often to check for new jobs (900 = 15 min)</div>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" onclick="saveSettings()" style="width:100%;padding:13px;">
+          💾 Save Settings
+        </button>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────
+let ws = null;
+let allLogs = [];
+let botRunning = false;
+let profiles = [];
+let currentProfileId = null;
+let editingProfileId = null;
+
+// ── Navigation ────────────────────────────────────────────────
+function showPage(page) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.getElementById(`page-${page}`).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(el => {
+    if (el.textContent.toLowerCase().includes(page === 'dashboard' ? 'dashboard' :
+        page === 'applications' ? 'application' :
+        page === 'profiles' ? 'profile' :
+        page === 'logs' ? 'log' : 'setting')) {
+      el.classList.add('active');
+    }
+  });
+  if (page === 'applications') loadApplications();
+  if (page === 'profiles') loadProfiles().then(selectProfileForEdit);
+  if (page === 'settings') loadSettings();
+  if (page === 'dashboard') refreshDashboard();
+}
+
+// ── WebSocket ─────────────────────────────────────────────────
+function connectWs() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/logs`);
+
+  ws.onmessage = (e) => {
+    const entry = JSON.parse(e.data);
+    allLogs.push(entry);
+    if (allLogs.length > 200) allLogs.shift();
+    appendLog('dashLog', entry);
+    appendLog('fullLog', entry);
+  };
+
+  ws.onclose = () => setTimeout(connectWs, 3000);
+}
+
+function appendLog(containerId, entry) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const div = document.createElement('div');
+  div.className = `log-entry ${entry.level}`;
+  div.innerHTML = `<span class="time">${entry.time}</span><span class="msg">${escHtml(entry.msg)}</span>`;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+  // Keep max 300 entries
+  while (el.children.length > 300) el.removeChild(el.firstChild);
+}
+
+function clearLogs() {
+  allLogs = [];
+  document.getElementById('fullLog').innerHTML = '';
+  document.getElementById('dashLog').innerHTML = '';
+}
+
+// ── Bot Controls ──────────────────────────────────────────────
+async function startBot() {
+  const profileId = Number(document.getElementById('runProfileSelect').value || currentProfileId);
+  if (!profileId) {
+    toast('Select a profile first', 'error');
+    return;
+  }
+  const res = await fetch('/api/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ profile_id: profileId }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    toast('Bot started ▶', 'success');
+    updateBotStatus(true);
+  } else {
+    toast(data.msg, 'error');
+  }
+}
+
+async function stopBot() {
+  const res = await fetch('/api/stop', { method: 'POST' });
+  const data = await res.json();
+  if (data.ok) {
+    toast('Bot stopped ⏹');
+    updateBotStatus(false);
+  }
+}
+
+function updateBotStatus(running) {
+  botRunning = running;
+  const dot  = document.getElementById('statusDot');
+  const text = document.getElementById('statusText');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn  = document.getElementById('stopBtn');
+  dot.className  = running ? 'status-dot running' : 'status-dot';
+  text.textContent = running ? 'Running' : 'Stopped';
+  startBtn.disabled = running;
+  stopBtn.disabled  = !running;
+  document.getElementById('runProfileSelect').disabled = running;
+}
+
+// ── Dashboard ─────────────────────────────────────────────────
+async function refreshDashboard() {
+  const res  = await fetch('/api/status');
+  const data = await res.json();
+  updateBotStatus(data.running);
+  const profileId = document.getElementById('dashboardProfileFilter').value;
+  const statsUrl = profileId ? `/api/stats?profile_id=${encodeURIComponent(profileId)}` : '/api/stats';
+  const s = await fetch(statsUrl).then(r => r.json());
+  document.getElementById('stat-total').textContent   = s.total;
+  document.getElementById('stat-applied').textContent  = s.applied;
+  document.getElementById('stat-skipped').textContent  = s.skipped;
+  document.getElementById('stat-failed').textContent   = s.failed;
+
+  // Recent 5 apps
+  const appsUrl = profileId ? `/api/applications?profile_id=${encodeURIComponent(profileId)}` : '/api/applications';
+  const apps = await fetch(appsUrl).then(r => r.json());
+  const recent = apps.slice(0, 5);
+  const el = document.getElementById('recentApps');
+  if (!recent.length) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">📭</div><div>No applications yet.</div></div>';
+    return;
+  }
+  el.innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead><tr>
+        <th style="text-align:left;padding:8px 12px;color:var(--muted);font-size:11px;font-weight:700;border-bottom:1px solid var(--border);">Title</th>
+        <th style="text-align:left;padding:8px 12px;color:var(--muted);font-size:11px;font-weight:700;border-bottom:1px solid var(--border);">Company</th>
+        <th style="text-align:left;padding:8px 12px;color:var(--muted);font-size:11px;font-weight:700;border-bottom:1px solid var(--border);">Status</th>
+        <th style="text-align:left;padding:8px 12px;color:var(--muted);font-size:11px;font-weight:700;border-bottom:1px solid var(--border);">CV</th>
+      </tr></thead>
+      <tbody>
+        ${recent.map(a => `
+          <tr>
+            <td style="padding:10px 12px;">${escHtml(a.title)}</td>
+            <td style="padding:10px 12px;font-weight:600;">${escHtml(a.company)}</td>
+            <td style="padding:10px 12px;">${badgeHtml(a.status)}</td>
+            <td style="padding:10px 12px;">${a.cv_filename
+              ? `<a href="/api/cv/${a.cv_filename}" target="_blank" style="color:var(--blue);font-size:12px;">⬇ Download</a>`
+              : '—'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+// ── Applications ──────────────────────────────────────────────
+async function loadApplications() {
+  const profileId = document.getElementById('applicationsProfileFilter').value;
+  const url = profileId ? `/api/applications?profile_id=${encodeURIComponent(profileId)}` : '/api/applications';
+  const apps = await fetch(url).then(r => r.json());
+  const tbody = document.getElementById('appsTableBody');
+  const empty = document.getElementById('appsEmpty');
+
+  if (!apps.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  tbody.innerHTML = apps.map(a => `
+    <tr>
+      <td class="title-cell">${escHtml(a.title)}</td>
+      <td>${escHtml(a.profile_label || 'Default')}</td>
+      <td class="company-cell">${escHtml(a.company || '—')}</td>
+      <td class="salary-cell">${escHtml(a.salary || '—')}</td>
+      <td>${badgeHtml(a.status)}</td>
+      <td style="font-size:11px;color:var(--muted);">${a.applied_at ? new Date(a.applied_at).toLocaleString() : (a.created_at ? new Date(a.created_at).toLocaleDateString() : '—')}</td>
+      <td>${a.cv_filename
+        ? `<a href="/api/cv/${a.cv_filename}" target="_blank" class="link-btn">⬇ PDF</a>`
+        : '—'}</td>
+      <td>${a.apply_url
+        ? `<a href="${a.apply_url}" target="_blank" class="link-btn">🔗 Open</a>`
+        : '—'}</td>
+    </tr>
+  `).join('');
+}
+
+// ── Profiles ─────────────────────────────────────────────────
+async function loadProfiles() {
+  profiles = await fetch('/api/profiles').then(r => r.json());
+  if (!currentProfileId && profiles.length) currentProfileId = profiles[0].id;
+  const selected = currentProfileId || (profiles[0] && profiles[0].id) || '';
+  fillProfileSelect('runProfileSelect', selected, false);
+  fillProfileSelect('dashboardProfileFilter', document.getElementById('dashboardProfileFilter').value, true);
+  fillProfileSelect('applicationsProfileFilter', document.getElementById('applicationsProfileFilter').value, true);
+  fillProfileSelect('profileEditorSelect', editingProfileId || selected, false);
+  updateProfileChrome();
+}
+
+function fillProfileSelect(id, selectedValue, includeAll) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const selected = selectedValue ? String(selectedValue) : '';
+  el.innerHTML = `${includeAll ? '<option value="">All Profiles</option>' : ''}${profiles.map(p => `
+    <option value="${p.id}">${escHtml(p.label || p.profile.full_name || `Profile ${p.id}`)}</option>
+  `).join('')}`;
+  if ([...el.options].some(opt => opt.value === selected)) el.value = selected;
+  else if (!includeAll && el.options.length) el.value = el.options[0].value;
+}
+
+function selectedProfile() {
+  const id = Number(document.getElementById('profileEditorSelect').value);
+  return profiles.find(p => p.id === id) || profiles[0];
+}
+
+function updateProfileChrome() {
+  const active = profiles.find(p => p.id === Number(currentProfileId)) || profiles[0];
+  const subtitle = document.getElementById('logoSubtitle');
+  if (!subtitle || !active) return;
+  const exp = (active.base_cv && active.base_cv.experience && active.base_cv.experience[0]) || {};
+  subtitle.textContent = [active.profile.full_name || active.label, exp.company].filter(Boolean).join(' · ');
+}
+
+function selectProfileForEdit() {
+  const profileRow = selectedProfile();
+  if (!profileRow) return;
+  editingProfileId = profileRow.id;
+  renderProfileForm(profileRow);
+}
+
+function renderProfileForm(profileRow) {
+  const p = profileRow.profile || {};
+  const cv = profileRow.base_cv || {};
+  document.getElementById('profileLabel').value = profileRow.label || '';
+  document.getElementById('profileFullName').value = p.full_name || '';
+  document.getElementById('profileEmail').value = p.email || '';
+  document.getElementById('profilePhone').value = p.phone || '';
+  document.getElementById('profileCity').value = p.city || '';
+  document.getElementById('profileState').value = p.state || '';
+  document.getElementById('profileCountry').value = p.country || '';
+  document.getElementById('profileAddress').value = p.address || '';
+
+  const edu = cv.education || {};
+  document.getElementById('eduUniversity').value = edu.university || '';
+  document.getElementById('eduDegree').value = edu.degree || '';
+  document.getElementById('eduGraduation').value = edu.graduation || '';
+  document.getElementById('eduLocation').value = edu.location || '';
+
+  const exps = [...(cv.experience || [])];
+  while (exps.length < 3) exps.push({ title: '', company: '', duration: '', location: 'Remote', bullets: [] });
+  document.getElementById('experienceFields').innerHTML = exps.slice(0, 3).map((exp, i) => `
+    <div class="experience-card">
+      <div class="section-label">Past Exp ${i + 1}</div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label>Title</label>
+          <input id="exp${i}Title" value="${escAttr(exp.title)}">
+        </div>
+        <div class="form-group">
+          <label>Company</label>
+          <input id="exp${i}Company" value="${escAttr(exp.company)}">
+        </div>
+        <div class="form-group">
+          <label>Dates</label>
+          <input id="exp${i}Duration" value="${escAttr(exp.duration)}">
+        </div>
+        <div class="form-group">
+          <label>Location / Remote</label>
+          <input id="exp${i}Location" value="${escAttr(exp.location || 'Remote')}">
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function newProfile() {
+  if (!profiles.length) return;
+  const clone = JSON.parse(JSON.stringify(profiles[0]));
+  clone.id = null;
+  clone.label = 'New Profile';
+  clone.profile.full_name = '';
+  clone.profile.email = '';
+  clone.profile.phone = '';
+  editingProfileId = null;
+  document.getElementById('profileEditorSelect').value = profiles[0].id;
+  renderProfileForm(clone);
+}
+
+function buildProfilePayload() {
+  const existing = editingProfileId ? profiles.find(p => p.id === editingProfileId) : profiles[0];
+  const profile = JSON.parse(JSON.stringify(existing.profile || {}));
+  const baseCv = JSON.parse(JSON.stringify(existing.base_cv || {}));
+  const fullName = document.getElementById('profileFullName').value.trim();
+  const parts = fullName.split(/\s+/);
+
+  profile.full_name = fullName;
+  profile.first_name = parts[0] || '';
+  profile.last_name = parts.slice(1).join(' ');
+  profile.email = document.getElementById('profileEmail').value.trim();
+  profile.phone = document.getElementById('profilePhone').value.trim();
+  profile.city = document.getElementById('profileCity').value.trim();
+  profile.state = document.getElementById('profileState').value.trim();
+  profile.country = document.getElementById('profileCountry').value.trim();
+  profile.address = document.getElementById('profileAddress').value.trim();
+  profile.full_address = [profile.address, profile.city, profile.state, profile.country].filter(Boolean).join(', ');
+
+  baseCv.experience = (baseCv.experience || []).slice(0, 3);
+  while (baseCv.experience.length < 3) baseCv.experience.push({ bullets: [] });
+  baseCv.experience = baseCv.experience.map((exp, i) => ({
+    ...exp,
+    title: document.getElementById(`exp${i}Title`).value.trim(),
+    company: document.getElementById(`exp${i}Company`).value.trim(),
+    duration: document.getElementById(`exp${i}Duration`).value.trim(),
+    location: document.getElementById(`exp${i}Location`).value.trim() || 'Remote',
+    bullets: exp.bullets || [],
+  }));
+
+  baseCv.education = {
+    ...(baseCv.education || {}),
+    university: document.getElementById('eduUniversity').value.trim(),
+    degree: document.getElementById('eduDegree').value.trim(),
+    graduation: document.getElementById('eduGraduation').value.trim(),
+    location: document.getElementById('eduLocation').value.trim(),
+  };
+
+  return {
+    label: document.getElementById('profileLabel').value.trim() || fullName || 'Profile',
+    profile,
+    base_cv: baseCv,
+  };
+}
+
+async function saveCurrentProfile() {
+  const payload = buildProfilePayload();
+  const url = editingProfileId ? `/api/profiles/${editingProfileId}` : '/api/profiles';
+  const method = editingProfileId ? 'PUT' : 'POST';
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    toast('Failed to save profile', 'error');
+    return;
+  }
+  const saved = await res.json();
+  currentProfileId = saved.id;
+  editingProfileId = saved.id;
+  await loadProfiles();
+  renderProfileForm(saved);
+  toast('Profile saved ✅');
+}
+
+async function deleteCurrentProfile() {
+  const profile = selectedProfile();
+  if (!profile) return;
+  const res = await fetch(`/api/profiles/${profile.id}`, { method: 'DELETE' });
+  if (!res.ok) {
+    toast('Keep at least one profile', 'error');
+    return;
+  }
+  editingProfileId = null;
+  currentProfileId = null;
+  await loadProfiles();
+  selectProfileForEdit();
+  toast('Profile deleted');
+}
+
+// ── Settings ──────────────────────────────────────────────────
+async function loadSettings() {
+  const s = await fetch('/api/settings').then(r => r.json());
+  document.getElementById('grokApiKey').value      = s.grok_api_key || '';
+  document.getElementById('hiringcafeUrl').value   = s.hiringcafe_url || '';
+  document.getElementById('delayBetweenJobs').value = s.delay_between_jobs || '30';
+  document.getElementById('checkInterval').value    = s.check_interval || '900';
+}
+
+async function saveSettings() {
+  const payload = {
+    grok_api_key:       document.getElementById('grokApiKey').value.trim(),
+    hiringcafe_url:     document.getElementById('hiringcafeUrl').value.trim(),
+    delay_between_jobs: document.getElementById('delayBetweenJobs').value,
+    check_interval:     document.getElementById('checkInterval').value,
+  };
+  const res = await fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (data.ok) toast('Settings saved ✅');
+  else toast('Failed to save settings', 'error');
+}
+
+// ── Helpers ───────────────────────────────────────────────────
+function badgeHtml(status) {
+  const map = {
+    applied:       ['badge-applied',  '✅ Applied'],
+    skipped_login: ['badge-skipped',  '⏭ Skipped'],
+    failed:        ['badge-failed',   '❌ Failed'],
+    pending:       ['badge-pending',  '⏳ Pending'],
+    processing:    ['badge-pending',  '⚙️ Processing'],
+  };
+  const [cls, label] = map[status] || ['badge-pending', status];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function escHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+function escAttr(s) {
+  return escHtml(s).replace(/"/g, '&quot;');
+}
+
+function toast(msg, type = 'success') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.background = type === 'error' ? 'var(--red)' : 'var(--green)';
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+// ── Init ──────────────────────────────────────────────────────
+connectWs();
+document.getElementById('runProfileSelect').addEventListener('change', (e) => {
+  currentProfileId = Number(e.target.value);
+});
+loadProfiles().then(refreshDashboard);
+setInterval(refreshDashboard, 10000);
+</script>
+</body>
+</html>
