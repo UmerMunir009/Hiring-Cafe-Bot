@@ -32,4 +32,4 @@ output/resumes/*
 
 # --- OS Generated Files ---
 .DS_Store
-Thumbs.db
+Thumbs.db.env

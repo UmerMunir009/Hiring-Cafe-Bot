@@ -3,7 +3,7 @@ import sqlite3
 from datetime import datetime
 from typing import Optional
 
-from config.profile import BASE_CV, PROFILE
+from config.profile import BASE_CV, BASE_CV_JAMES, PROFILE, PROFILE_JAMES
 
 DB_PATH = "profiles.db"
 
@@ -49,8 +49,68 @@ def init_profiles_db():
                 _now(),
             ),
         )
+        conn.execute(
+            """
+            INSERT INTO profiles (label, profile_json, base_cv_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                _default_label(PROFILE_JAMES),
+                json.dumps(PROFILE_JAMES),
+                json.dumps(BASE_CV_JAMES),
+                _now(),
+                _now(),
+            ),
+        )
+    else:
+        for seed_profile, seed_cv in [(PROFILE, BASE_CV), (PROFILE_JAMES, BASE_CV_JAMES)]:
+            label = _default_label(seed_profile)
+            row = conn.execute("SELECT id FROM profiles WHERE label=?", (label,)).fetchone()
+            if not row:
+                conn.execute(
+                    """
+                    INSERT INTO profiles (label, profile_json, base_cv_json, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        label,
+                        json.dumps(seed_profile),
+                        json.dumps(seed_cv),
+                        _now(),
+                        _now(),
+                    ),
+                )
+    # Sync: update existing profiles if linkedin is missing (seed fix)
+    _sync_profile_fields(conn)
+
     conn.commit()
     conn.close()
+
+
+def _sync_profile_fields(conn):
+    """Patch existing seeded profiles if key fields like linkedin changed in config."""
+    import json as _json
+    from config.profile import PROFILE as _P, PROFILE_JAMES as _PJ
+    for seed_profile in [_P, _PJ]:
+        label = seed_profile.get("full_name", "")
+        if not label:
+            continue
+        row = conn.execute(
+            "SELECT id, profile_json FROM profiles WHERE label=?", (label,)
+        ).fetchone()
+        if not row:
+            continue
+        stored = _json.loads(row["profile_json"])
+        changed = False
+        for key in ("linkedin", "phone", "email", "address", "city", "state", "zip"):
+            if seed_profile.get(key) and stored.get(key) != seed_profile[key]:
+                stored[key] = seed_profile[key]
+                changed = True
+        if changed:
+            conn.execute(
+                "UPDATE profiles SET profile_json=?, updated_at=? WHERE id=?",
+                (_json.dumps(stored), _now(), row["id"]),
+            )
 
 
 def _row_to_profile(row: sqlite3.Row) -> dict:

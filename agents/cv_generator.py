@@ -31,8 +31,6 @@ def _experience_phrase(profile: dict) -> str:
     years = str(profile.get("years_experience", "")).strip()
     if "shelton" in name:
         return "almost 10 years of experience"
-    if "james" in name:
-        return "about 4-5 years of experience"
     if years:
         if "-" in years:
             return f"about {years} years of experience"

@@ -6,7 +6,12 @@ def parse_card_text(text: str, job_url: str) -> dict:
     parts = [p.strip() for p in raw_parts if p.strip()]
     title, company, salary = "", "", "N/A"
 
-    start = 1 if parts and re.match(r'^\d+[hdm]$', parts[0].lower()) else 0
+    # Skip leading age badges: "5mo", "2d", "3h", "1w", "just now" etc.
+    def _is_age_badge(s: str) -> bool:
+        s = s.lower().strip()
+        return bool(re.match(r'^\d+\s*(?:h|d|m|w|mo|hr|min|sec|hour|day|week|month)s?$', s)) or s == 'just now'
+
+    start = 1 if parts and _is_age_badge(parts[0]) else 0
     if start < len(parts):
         title = parts[start]
         start += 1
@@ -26,7 +31,7 @@ def parse_card_text(text: str, job_url: str) -> dict:
     for part in parts[start:]:
         pl = part.lower()
         if any(s in pl for s in skip): continue
-        if re.match(r'^\d+[hdm]$', pl): continue
+        if re.match(r'^\d+\s*(?:h|d|m|w|mo|hr|min|sec|hour|day|week|month)s?$', pl): continue
         if "$" in part: continue
         if re.match(r'^\d+\+?\s*YOE', part): continue
         if any(w in pl for w in location_words): continue

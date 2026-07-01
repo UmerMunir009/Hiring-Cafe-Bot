@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 
-# System deps Playwright/Chromium needs
+# System deps for Playwright/Chromium
 RUN apt-get update && apt-get install -y --no-install-recommends \
     wget gnupg ca-certificates fonts-liberation \
     libasound2 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 \
@@ -14,12 +14,14 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Chromium for Playwright (used by job_monitor.py + browser-use)
+# Install Chromium for Playwright + browser-use
 RUN playwright install --with-deps chromium
 
 COPY . .
 
-# Railway provides $PORT at runtime
+# Create output dir so CV generation doesn't fail on first run
+RUN mkdir -p output/resumes
+
 ENV PORT=8000
 EXPOSE 8000
 

@@ -179,6 +179,12 @@
       <div class="nav-item" onclick="showPage('logs')">
         <span class="icon">📟</span> Live Logs
       </div>
+      <div class="nav-item" onclick="showPage('generate-cv')">
+        <span class="icon">📝</span> Generate CV
+      </div>
+      <div class="nav-item" onclick="showPage('manual-history')">
+        <span class="icon">📜</span> Manual CV History
+      </div>
       <div class="nav-item" onclick="showPage('settings')">
         <span class="icon">⚙️</span> Settings
       </div>
@@ -420,6 +426,66 @@
       </div>
     </div>
 
+    <!-- Generate CV Page -->
+    <div id="page-generate-cv" class="tab-content">
+      <div class="page-header">
+        <h2 class="page-title">Generate CV</h2>
+      </div>
+      <div class="card" style="max-width: 900px;">
+        <div class="section-label">Paste the full job description</div>
+        <div class="form-group">
+          <label>Job Description</label>
+          <textarea id="manualJobDescription" rows="10" placeholder="Paste the full job description here..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Job Site / Source (optional)</label>
+          <input id="manualJobSite" placeholder="LinkedIn, Indeed, etc.">
+        </div>
+        <div class="form-group">
+          <label>Generate For</label>
+          <select class="control-select" id="manualProfileSelect">
+            <option value="">All Profiles</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="generateManualCv()" style="width:100%;padding:13px;" id="generateCvBtn">
+          ⚡ Generate CVs
+        </button>
+        <div id="manualCvResult" style="margin-top:20px;"></div>
+      </div>
+    </div>
+
+    <!-- Manual CV History Page -->
+    <div id="page-manual-history" class="tab-content">
+      <div class="page-header">
+        <h2 class="page-title">Manual CV History</h2>
+        <div class="profile-toolbar">
+          <select class="control-select" id="manualHistoryProfileFilter" onchange="loadManualHistory()"></select>
+          <button class="btn btn-ghost" onclick="loadManualHistory()">🔄 Refresh</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Profile</th>
+                <th>Job Title</th>
+                <th>Company</th>
+                <th>Job Site</th>
+                <th>CV</th>
+              </tr>
+            </thead>
+            <tbody id="manualHistoryBody"></tbody>
+          </table>
+          <div id="manualHistoryEmpty" class="empty-state" style="display:none;">
+            <div class="icon">📭</div>
+            <div>No manual CVs generated yet.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </main>
 </div>
 
@@ -440,10 +506,12 @@ function showPage(page) {
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
   document.getElementById(`page-${page}`).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(el => {
-    if (el.textContent.toLowerCase().includes(page === 'dashboard' ? 'dashboard' :
-        page === 'applications' ? 'application' :
-        page === 'profiles' ? 'profile' :
-        page === 'logs' ? 'log' : 'setting')) {
+  if (el.textContent.toLowerCase().includes(page === 'dashboard' ? 'dashboard' :
+      page === 'applications' ? 'application' :
+      page === 'profiles' ? 'profile' :
+      page === 'logs' ? 'log' :
+      page === 'generate-cv' ? 'generate' :
+      page === 'manual-history' ? 'history' : 'setting')) {
       el.classList.add('active');
     }
   });
@@ -451,6 +519,8 @@ function showPage(page) {
   if (page === 'profiles') loadProfiles().then(selectProfileForEdit);
   if (page === 'settings') loadSettings();
   if (page === 'dashboard') refreshDashboard();
+  if (page === 'generate-cv') loadProfiles();
+  if (page === 'manual-history') loadManualHistory();
 }
 
 // ── WebSocket ─────────────────────────────────────────────────
@@ -617,6 +687,8 @@ async function loadProfiles() {
   fillProfileSelect('dashboardProfileFilter', document.getElementById('dashboardProfileFilter').value, true);
   fillProfileSelect('applicationsProfileFilter', document.getElementById('applicationsProfileFilter').value, true);
   fillProfileSelect('profileEditorSelect', editingProfileId || selected, false);
+  fillProfileSelect('manualProfileSelect', '', false);
+  fillProfileSelect('manualHistoryProfileFilter', document.getElementById('manualHistoryProfileFilter').value, true);
   updateProfileChrome();
 }
 
@@ -813,6 +885,92 @@ async function saveSettings() {
   const data = await res.json();
   if (data.ok) toast('Settings saved ✅');
   else toast('Failed to save settings', 'error');
+}
+
+async function generateManualCv() {
+  const jobDescription = document.getElementById('manualJobDescription').value.trim();
+  const jobSite = document.getElementById('manualJobSite').value.trim();
+  const profileId = document.getElementById('manualProfileSelect').value || null;
+
+  if (!jobDescription) {
+    toast('Job description is required', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('generateCvBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Generating...';
+
+  try {
+    const res = await fetch('/api/manual-cv/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        job_description: jobDescription,
+        job_site: jobSite,
+        profile_id: profileId ? Number(profileId) : null,
+      }),
+    });
+    const data = await res.json();
+    if (data.results) {
+      const el = document.getElementById('manualCvResult');
+      let html = '<div class="card" style="margin-top:12px;"><div class="card-title">Generation Results</div>';
+      if (data.extracted && data.extracted.title) {
+        html += `<div style="padding:6px 0;color:var(--muted);font-size:12px;">
+          Detected: <b>${escHtml(data.extracted.title)}</b> at <b>${escHtml(data.extracted.company || 'Unknown')}</b>
+        </div>`;
+      }
+      for (const r of data.results) {
+        if (r.status === 'success') {
+          html += `<div style="padding:8px 0;border-bottom:1px solid var(--border-soft);">
+            ✅ <b>${escHtml(r.profile_label)}</b> —
+            <a href="/api/manual-cv/download/${escHtml(r.cv_filename)}" target="_blank" class="link-btn">⬇ Download CV</a>
+          </div>`;
+        } else {
+          html += `<div style="padding:8px 0;border-bottom:1px solid var(--border-soft);color:var(--red);">
+            ❌ <b>${escHtml(r.profile_label)}</b> — ${escHtml(r.error)}
+          </div>`;
+        }
+      }
+      html += '</div>';
+      el.innerHTML = html;
+      const successCount = data.results.filter(r => r.status === 'success').length;
+      toast(`Generated ${successCount} CV(s)`);
+      loadManualHistory();
+    } else {
+      toast('Generation failed', 'error');
+    }
+  } catch (e) {
+    toast('Error generating CVs', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⚡ Generate CVs';
+  }
+}
+
+async function loadManualHistory() {
+  const profileId = document.getElementById('manualHistoryProfileFilter').value;
+  const url = profileId ? `/api/manual-cv/history?profile_id=${encodeURIComponent(profileId)}` : '/api/manual-cv/history';
+  const rows = await fetch(url).then(r => r.json());
+  const tbody = document.getElementById('manualHistoryBody');
+  const empty = document.getElementById('manualHistoryEmpty');
+
+  if (!rows.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td style="font-size:11px;color:var(--muted);">${r.created_at ? new Date(r.created_at).toLocaleString() : '—'}</td>
+      <td>${escHtml(r.profile_label || '—')}</td>
+      <td class="title-cell">${escHtml(r.job_title || '—')}</td>
+      <td class="company-cell">${escHtml(r.company || '—')}</td>
+      <td>${escHtml(r.job_site || '—')}</td>
+      <td>${r.cv_filename ? `<a href="/api/manual-cv/download/${r.cv_filename}" target="_blank" class="link-btn">⬇ PDF</a>` : '—'}</td>
+    </tr>
+  `).join('');
 }
 
 // ── Helpers ───────────────────────────────────────────────────

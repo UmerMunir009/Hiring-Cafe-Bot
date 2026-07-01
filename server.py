@@ -10,17 +10,18 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from agents.cv_generator import create_tailored_cv
 from agents.database import (
     init_db, get_setting, set_setting,
     is_seen, mark_seen, log_application,
     get_all_applications, get_stats
 )
+from agents.job_monitor import fetch_jobs
+from agents.manual_cv import init_manual_cv_db, save_manual_cv_entry, get_manual_cv_history
 from agents.profiles import (
     delete_profile, get_profile, init_profiles_db, list_profiles,
     profile_summary, save_profile
 )
-from agents.job_monitor import fetch_jobs
-from agents.cv_generator import create_tailored_cv
 from agents.applicant import apply_to_job
 
 app = FastAPI()
@@ -164,10 +165,15 @@ class ProfilePayload(BaseModel):
     profile: dict
     base_cv: dict
 
+class ManualCvPayload(BaseModel):
+    job_description: str
+    profile_id: int | None = None
+
 @app.on_event("startup")
 def startup():
     init_db()
     init_profiles_db()
+    init_manual_cv_db()
     print("✅ Databases ready")
 
 @app.get("/api/status")
@@ -258,6 +264,91 @@ def remove_profile(profile_id: int):
 
 @app.get("/api/cv/{filename}")
 def download_cv(filename: str):
+    path = Path("output/resumes") / filename
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="CV not found")
+    return FileResponse(str(path), media_type="application/pdf", filename=filename)
+
+@app.post("/api/manual-cv/generate")
+def generate_manual_cv(payload: ManualCvPayload):
+    api_key = get_setting("grok_api_key")
+    if not api_key:
+        raise HTTPException(status_code=400, detail="No Grok API key set")
+    if not payload.job_description.strip():
+        raise HTTPException(status_code=400, detail="Job description is required")
+
+    from agents.manual_cv import parse_job_description
+    extracted = parse_job_description(payload.job_description, api_key)
+    job_title = extracted.get("title", "") or "Manual Application"
+    company   = extracted.get("company", "") or "Manual"
+
+    profiles_to_process = []
+    if payload.profile_id:
+        row = get_profile(payload.profile_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Profile not found")
+        profiles_to_process.append(row)
+    else:
+        profiles_to_process = [get_profile(p["id"]) for p in list_profiles()]
+        profiles_to_process = [p for p in profiles_to_process if p]
+
+    job = {
+        "id": f"manual-{int(datetime.now().timestamp())}",
+        "title": job_title,
+        "company": company,
+        "description": payload.job_description,
+        "apply_url": "",
+        "job_url": "",
+        "salary": "N/A",
+    }
+
+    results = []
+    for row in profiles_to_process:
+        profile = row["profile"]
+        base_cv = row["base_cv"]
+        label = profile_summary(row)["label"]
+        try:
+            cv_path = create_tailored_cv(job, base_cv, profile, api_key)
+            if cv_path:
+                save_manual_cv_entry(
+                    profile_id=row["id"],
+                    profile_label=label,
+                    job_title=job_title,
+                    company=company,
+                    job_requirements=payload.job_description,
+                    job_site=extracted.get("job_site", ""),
+                    cv_filename=os.path.basename(cv_path),
+                    cv_path=cv_path,
+                )
+                results.append({
+                    "profile_id": row["id"],
+                    "profile_label": label,
+                    "cv_filename": os.path.basename(cv_path),
+                    "status": "success",
+                })
+            else:
+                results.append({
+                    "profile_id": row["id"],
+                    "profile_label": label,
+                    "status": "failed",
+                    "error": "PDF generation failed",
+                })
+        except Exception as e:
+            results.append({
+                "profile_id": row["id"],
+                "profile_label": label,
+                "status": "failed",
+                "error": str(e),
+            })
+
+    return {"results": results, "extracted": extracted}
+
+@app.get("/api/manual-cv/history")
+def read_manual_cv_history(profile_id: int | None = None):
+    return get_manual_cv_history(profile_id)
+
+@app.get("/api/manual-cv/download/{filename}")
+def download_manual_cv(filename: str):
     path = Path("output/resumes") / filename
     if not path.exists():
         raise HTTPException(status_code=404, detail="CV not found")
